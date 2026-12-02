@@ -2,6 +2,8 @@
         test-browser coverage lint openapi contract inspect check migrate revision \
         db-shell release clean
 
+VENV := backend/.venv
+
 # help, devtools-update and coverage-tooling come from jmerhar/devtools; make fetches them on the
 # first run and whenever devtools.toml changes.
 .DEFAULT_GOAL := help
@@ -11,8 +13,7 @@ include .devtools/make/devtools.mk
 
 ##@ Setup
 
-install: ## Create the backend virtualenv and install the frontend packages
-	python3 -m venv backend/.venv
+install: venv ## Create the backend virtualenv and install the frontend packages
 	backend/.venv/bin/pip install --quiet --upgrade pip
 	backend/.venv/bin/pip install --quiet -e "backend[test]"
 	$(MAKE) node-modules
