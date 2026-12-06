@@ -12,7 +12,7 @@ dependencies = [
     # built on it. Pinned exactly; Dependabot proposes each new release.
     "jigkit[auth,db,notify,web]==0.22.0",
     "fastapi>=0.165.0,<0.166",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.55.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "aiosqlite>=0.22.1",
     "alembic>=1.20.1",
