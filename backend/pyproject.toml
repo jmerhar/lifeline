@@ -11,7 +11,7 @@ dependencies = [
     # Settings, database, migrations, logging and the health probe shared with the other apps
     # built on it. Pinned exactly; Dependabot proposes each new release.
     "jigkit[auth,db,notify,web]==0.22.0",
-    "fastapi>=0.165.0,<0.166",
+    "fastapi>=0.166.0,<0.167",
     "uvicorn[standard]>=0.55.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "aiosqlite>=0.22.1",
