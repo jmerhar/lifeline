@@ -34,6 +34,9 @@ LAUNCH_ARGS = [
     # is already the only thing in this container that touches untrusted pages.
     "--no-sandbox",
     "--disable-dev-shm-usage",
+    # Keeps navigator.webdriver false. Automation sets it true, and it is the first thing a site's
+    # bot detection reads, at a login as much as on a page being pinged.
+    "--disable-blink-features=AutomationControlled",
 ]
 
 

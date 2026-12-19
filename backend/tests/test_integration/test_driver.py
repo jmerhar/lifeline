@@ -340,6 +340,15 @@ class TestLookingLikeABrowser:
         assert f'"Chromium";v="{major}"' in headers["sec-ch-ua"]
         assert f"Chrome/{major}." in user_agent
 
+    async def test_the_page_does_not_see_an_automated_browser(
+        self, headless_browser: None, site_server: str
+    ) -> None:
+        result = await PlaywrightDriver().fetch(
+            f"{site_server}/whoami", state_for(site_server), "Agent/1", timeout_seconds=30
+        )
+
+        assert element_json(result.body, "browser")["webdriver"] is False
+
     async def test_the_page_reads_the_language_the_header_asks_for(
         self, headless_browser: None, site_server: str
     ) -> None:
