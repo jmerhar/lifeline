@@ -32,8 +32,8 @@ anything. There is a [light theme](docs/screenshot-light.png) too.</sub>
   inside the image and is loaded into that browser, so it can fill them; and a field under the panel
   sends text across, for when you would rather paste a password than type it.
 - **Pings on a schedule.** One authenticated request per site per interval — seven days by
-  default — with the User-Agent the session was captured with, jittered so a site is never
-  asked at the same time forever.
+  default — with the User-Agent the session was captured with and the headers Chromium sends
+  when it opens a page, jittered so a site is never asked at the same time forever.
 - **Keeps the session fresh.** Sessions with a sliding expiry re-issue their cookie on each
   request, and some rotate the token outright, so every response's cookies are folded back
   into what is stored. Throwing them away is how a keep-alive tool ends up being the thing

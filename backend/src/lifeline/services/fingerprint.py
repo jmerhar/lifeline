@@ -8,8 +8,12 @@ bot detection looks for.
 
 import json
 import platform
+import re
+from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
+
+import httpx
 
 from ..config import Settings
 
@@ -23,6 +27,29 @@ _PLATFORM_TOKENS = {
     "Darwin": "Macintosh; Intel Mac OS X 10_15_7",
     "Windows": "Windows NT 10.0; Win64; x64",
 }
+
+
+#: What Chromium accepts when it navigates to a page.
+CHROME_ACCEPT = (
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,"
+    "image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+)
+CHROME_ACCEPT_ENCODING = "gzip, deflate, br, zstd"
+
+# Chromium lists a made-up brand beside its own in sec-ch-ua, varied by version so that sites
+# cannot hard-code the list: its characters, version and position all follow from the major
+# version (GetGreasedUserAgentBrandVersion in Chromium's user_agent_utils.cc).
+_GREASE_CHARS = (" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_")
+_GREASE_VERSIONS = ("8", "99", "24")
+
+# The sec-ch-ua-platform value for each platform a User-Agent can name, most specific first.
+_HINT_PLATFORMS = (
+    ("Windows", "Windows"),
+    ("Android", "Android"),
+    ("CrOS", "Chrome OS"),
+    ("Macintosh", "macOS"),
+    ("Linux", "Linux"),
+)
 
 
 def chrome_user_agent(major: int, system: str | None = None) -> str:
@@ -57,6 +84,74 @@ def bundled_chromium_major() -> int:
         return int(version.split(".", 1)[0])
     except (OSError, ValueError, KeyError, StopIteration):
         return FALLBACK_CHROMIUM_MAJOR
+
+
+def chromium_major(user_agent: str) -> int | None:
+    """The Chrome major version a User-Agent names, or None for another browser."""
+    match = re.search(r"\bChrome/(\d+)\.", user_agent)
+    return int(match.group(1)) if match else None
+
+
+def sec_ch_ua(major: int) -> str:
+    """The sec-ch-ua header Chromium (not Google Chrome) sends at version ``major``."""
+    grease = (
+        f"Not{_GREASE_CHARS[major % 11]}A{_GREASE_CHARS[(major + 1) % 11]}Brand",
+        _GREASE_VERSIONS[major % 3],
+    )
+    chromium = ("Chromium", str(major))
+    brands = [grease, chromium] if major % 2 == 0 else [chromium, grease]
+    return ", ".join(f'"{brand}";v="{version}"' for brand, version in brands)
+
+
+def client_hints(user_agent: str) -> list[tuple[str, str]]:
+    """The client hints Chromium sends with a User-Agent like this one, or none for another browser.
+
+    Only the hints every request carries: a site has to ask for the rest.
+    """
+    major = chromium_major(user_agent)
+    if major is None:
+        return []
+    hint_platform = next(
+        (name for token, name in _HINT_PLATFORMS if token in user_agent), "Unknown"
+    )
+    return [
+        ("sec-ch-ua", sec_ch_ua(major)),
+        ("sec-ch-ua-mobile", "?1" if "Mobile" in user_agent else "?0"),
+        ("sec-ch-ua-platform", f'"{hint_platform}"'),
+    ]
+
+
+def navigation_headers(user_agent: str, accept_language: str) -> list[tuple[str, str]]:
+    """The headers Chromium sends when it opens a page typed into the address bar, in its order.
+
+    Host comes first and Cookie last; the HTTP client adds both.
+    """
+    headers = [
+        ("Connection", "keep-alive"),
+        *client_hints(user_agent),
+        ("Upgrade-Insecure-Requests", "1"),
+        ("User-Agent", user_agent),
+        ("Accept", CHROME_ACCEPT),
+        ("Sec-Fetch-Site", "none"),
+        ("Sec-Fetch-Mode", "navigate"),
+        ("Sec-Fetch-User", "?1"),
+        ("Sec-Fetch-Dest", "document"),
+        ("Accept-Encoding", CHROME_ACCEPT_ENCODING),
+    ]
+    if accept_language:
+        headers.append(("Accept-Language", accept_language))
+    return headers
+
+
+def use_headers(client: httpx.AsyncClient, headers: Sequence[tuple[str, str]]) -> None:
+    """Make ``headers`` the only headers ``client`` sends of its own, in their order.
+
+    httpx puts its defaults first whatever a client is given, and the order of headers is
+    something a site can read.
+    """
+    for name in list(client.headers):
+        del client.headers[name]
+    client.headers.update(headers)
 
 
 def languages(accept_language: str) -> list[str]:

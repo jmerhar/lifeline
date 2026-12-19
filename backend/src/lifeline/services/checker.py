@@ -19,7 +19,7 @@ import httpx
 from ..config import Settings
 from ..models import CheckOutcome, Setting, Site
 from .cookies import StorageState, merge_jar_into_state, state_to_jar
-from .fingerprint import fallback_user_agent
+from .fingerprint import fallback_user_agent, navigation_headers, use_headers
 
 logger = logging.getLogger(__name__)
 
@@ -184,16 +184,13 @@ class HttpFetcher:
     async def fetch(
         self, site: Site, state: StorageState, *, accept_language: str
     ) -> FetchResult:
-        headers = {
-            "User-Agent": site.user_agent or fallback_user_agent(self._settings),
-            "Accept-Language": accept_language,
-        }
+        user_agent = site.user_agent or fallback_user_agent(self._settings)
         async with httpx.AsyncClient(
             cookies=state_to_jar(state),
-            headers=headers,
             follow_redirects=site.follow_redirects,
             timeout=self._settings.request_timeout_seconds,
         ) as client:
+            use_headers(client, navigation_headers(user_agent, accept_language))
             response = await client.get(site.ping_url)
             # From the client, not from the jar built above: httpx copies a Cookies
             # instance when it takes one, so the original object never sees Set-Cookie.

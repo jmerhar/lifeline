@@ -25,7 +25,7 @@ from ..models.enums import CheckOutcome
 from .browser.manager import BrowserManager, BrowserUnavailable
 from .checker import MAX_BODY_CHARS, FetchResult, decide, matches
 from .cookies import StorageState, empty_state, state_to_jar
-from .fingerprint import fallback_user_agent
+from .fingerprint import fallback_user_agent, navigation_headers, use_headers
 
 # A session with nothing in it, for the signed-out half of the comparison.
 EMPTY_STATE: StorageState = empty_state()
@@ -113,18 +113,15 @@ class Detector:
         """
         if site.ping_method is PingMethod.BROWSER:
             return await self._probe_rendered(site, state, accept_language)
-        headers = {
-            "User-Agent": site.user_agent or fallback_user_agent(self._settings),
-            "Accept-Language": accept_language,
-        }
+        user_agent = site.user_agent or fallback_user_agent(self._settings)
         async with httpx.AsyncClient(
             cookies=state_to_jar(state) if state is not None else None,
-            headers=headers,
             # Always followed, whatever the site's own setting says: the point here is to find
             # out where a signed-out request *lands*, which a stopped redirect never reveals.
             follow_redirects=True,
             timeout=self._settings.request_timeout_seconds,
         ) as client:
+            use_headers(client, navigation_headers(user_agent, accept_language))
             response = await client.get(site.ping_url)
         return Probe(
             status_code=response.status_code,

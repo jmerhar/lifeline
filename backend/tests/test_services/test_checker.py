@@ -1,10 +1,14 @@
 """Fetching a site and deciding what the response proved."""
 
+import gzip
 import random
 from datetime import UTC, datetime, timedelta
 
+import brotli
 import httpx
+import pytest
 import respx
+import zstandard
 
 from lifeline.config import Settings
 from lifeline.models import CheckOutcome, Site, SiteSession
@@ -18,7 +22,12 @@ from lifeline.services.checker import (
     next_check_time,
     perform_check,
 )
-from lifeline.services.fingerprint import bundled_chromium_major, chrome_user_agent
+from lifeline.services.fingerprint import (
+    bundled_chromium_major,
+    chrome_user_agent,
+    fallback_user_agent,
+    navigation_headers,
+)
 from tests.conftest import (
     SAMPLE_STATE,
     StubFetcher,
@@ -170,6 +179,46 @@ class TestNextCheckTime:
 
 
 class TestHttpFetcher:
+    @respx.mock
+    async def test_sends_what_chromium_sends_when_it_opens_a_page(
+        self, settings: Settings
+    ) -> None:
+        route = respx.get("https://example.org/home").respond(200)
+        site = make_site(user_agent=None)
+
+        await HttpFetcher(settings).fetch(site, SAMPLE_STATE, accept_language="en-GB,en;q=0.9")
+
+        user_agent = fallback_user_agent(settings)
+        sent = list(route.calls.last.request.headers.items())
+        assert sent == [
+            ("host", "example.org"),
+            *[(name.lower(), value) for name, value in navigation_headers(
+                user_agent, "en-GB,en;q=0.9"
+            )],
+            ("cookie", "session=abc"),
+        ]
+
+    @respx.mock
+    @pytest.mark.parametrize("encoding", ["br", "zstd", "gzip"])
+    async def test_reads_a_page_in_each_encoding_it_accepts(
+        self, settings: Settings, encoding: str
+    ) -> None:
+        # Asking for an encoding it cannot decode would leave the body unreadable, and every
+        # rule matched against it wrong.
+        page = b"<html>Logged in as jure. Log out</html>"
+        compressed = {
+            "br": lambda data: brotli.compress(data),
+            "zstd": lambda data: zstandard.ZstdCompressor().compress(data),
+            "gzip": lambda data: gzip.compress(data),
+        }[encoding](page)
+        respx.get("https://example.org/home").respond(
+            200, content=compressed, headers={"Content-Encoding": encoding}
+        )
+
+        result = await HttpFetcher(settings).fetch(make_site(), SAMPLE_STATE, accept_language="en")
+
+        assert result.body == page.decode()
+
     @respx.mock
     async def test_sends_the_stored_session_and_the_captured_user_agent(
         self, settings: Settings

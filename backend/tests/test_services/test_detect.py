@@ -6,6 +6,7 @@ import respx
 
 from lifeline.models import CheckOutcome, PingMethod, Site
 from lifeline.services.browser.manager import BrowserUnavailable
+from lifeline.services.checker import HttpFetcher
 from lifeline.services.detect import Detected, Detector, Probe, compare, verify
 from tests.conftest import SAMPLE_STATE, make_site
 
@@ -114,6 +115,23 @@ class TestFetching:
         assert seen[0] is not None
         assert seen[1] is None
         assert found.success_pattern == "Log out"
+
+    @respx.mock
+    async def test_asks_the_way_the_ping_does(self, settings) -> None:
+        # A comparison is only a prediction of the ping's verdict if the requests are alike.
+        probe = respx.get("https://example.org/probe").respond(200)
+        ping = respx.get("https://example.org/ping").respond(200)
+
+        await Detector(settings).probe(
+            make_site(ping_url="https://example.org/probe"), SAMPLE_STATE, accept_language="de"
+        )
+        await HttpFetcher(settings).fetch(
+            make_site(ping_url="https://example.org/ping"), SAMPLE_STATE, accept_language="de"
+        )
+
+        assert list(probe.calls.last.request.headers.items()) == list(
+            ping.calls.last.request.headers.items()
+        )
 
     @respx.mock
     async def test_follows_a_redirect_even_when_the_site_says_not_to(self, settings) -> None:

@@ -9,8 +9,14 @@ import pytest
 
 from lifeline.config import Settings
 from lifeline.services.browser.driver import PlaywrightDriver
+from lifeline.services.checker import HttpFetcher
 from lifeline.services.cookies import StorageState
-from lifeline.services.fingerprint import bundled_chromium_major, fallback_user_agent
+from lifeline.services.fingerprint import (
+    bundled_chromium_major,
+    fallback_user_agent,
+    languages,
+)
+from tests.conftest import make_site
 
 
 def state_for(origin: str, value: str = "original") -> StorageState:
@@ -316,7 +322,9 @@ class TestStartingSignedOut:
 
 def element_json(body: str, element_id: str) -> object:
     """The JSON a /whoami page wrote into one of its elements."""
-    match = re.search(rf'<pre id="{element_id}">(.*?)</pre>', body, re.S)
+    # Either quote: the served markup uses single ones, and a browser writes its document back
+    # out with double.
+    match = re.search(rf"<pre id=[\"']{element_id}[\"']>(.*?)</pre>", body, re.S)
     assert match, f"no #{element_id} in the page"
     return json.loads(html.unescape(match.group(1)))
 
@@ -340,6 +348,34 @@ class TestLookingLikeABrowser:
         assert f'"Chromium";v="{major}"' in headers["sec-ch-ua"]
         assert f"Chrome/{major}." in user_agent
 
+    async def test_the_http_ping_sends_what_the_browser_sends(
+        self, headless_browser: None, site_server: str, settings: Settings
+    ) -> None:
+        # The bundled Chromium is the reference: if a new build changes what it sends, this says
+        # which header the HTTP ping has to follow.
+        user_agent = fallback_user_agent(settings)
+        url = f"{site_server}/whoami"
+
+        rendered = await PlaywrightDriver().fetch(
+            url, state_for(site_server), user_agent, timeout_seconds=30, accept_language="en"
+        )
+        plain = await HttpFetcher(settings).fetch(
+            make_site(ping_url=url, user_agent=user_agent),
+            state_for(site_server),
+            accept_language="en",
+        )
+
+        # Chromium writes its own Accept-Language from the preference, adding languages of its
+        # own; the HTTP ping sends the configured one as it is.
+        def comparable(body: str) -> list[list[str]]:
+            return [
+                [name, value]
+                for name, value in element_json(body, "headers")
+                if name != "Accept-Language"
+            ]
+
+        assert comparable(plain.body) == comparable(rendered.body)
+
     async def test_the_page_does_not_see_an_automated_browser(
         self, headless_browser: None, site_server: str
     ) -> None:
@@ -362,6 +398,7 @@ class TestLookingLikeABrowser:
 
         headers = dict(element_json(result.body, "headers"))
         browser = element_json(result.body, "browser")
-        assert headers["Accept-Language"] == "pt-PT,pt;q=0.9"
-        assert browser["language"] == "pt-PT"
+        # Chromium fills in languages of its own after the ones asked for, in the header and in
+        # what the page reads alike; what has to hold is that the two agree.
         assert browser["languages"][:2] == ["pt-PT", "pt"]
+        assert languages(headers["Accept-Language"]) == browser["languages"]

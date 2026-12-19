@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import httpx
 import pytest
 
 from lifeline.config import Settings
@@ -11,8 +12,12 @@ from lifeline.services.fingerprint import (
     FALLBACK_CHROMIUM_MAJOR,
     bundled_chromium_major,
     chrome_user_agent,
+    client_hints,
     fallback_user_agent,
     languages,
+    navigation_headers,
+    sec_ch_ua,
+    use_headers,
 )
 
 
@@ -106,3 +111,89 @@ class TestFallbackUserAgent:
         settings.default_user_agent = "Configured/1.0"
 
         assert fallback_user_agent(settings) == "Configured/1.0"
+
+
+LINUX_CHROMIUM = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/159.0.0.0 Safari/537.36"
+)
+
+
+class TestClientHints:
+    def test_matches_what_chromium_159_sends(self) -> None:
+        # Read from the real browser: the brand list, its made-up brand and their order.
+        assert sec_ch_ua(159) == '"Chromium";v="159", "Not/A)Brand";v="8"'
+
+    def test_varies_the_made_up_brand_with_the_version(self) -> None:
+        # An even version lists it first, with characters and a version of its own.
+        assert sec_ch_ua(160) == '"Not)A;Brand";v="99", "Chromium";v="160"'
+
+    @pytest.mark.parametrize(
+        ("token", "hint_platform"),
+        [
+            ("X11; Linux x86_64", '"Linux"'),
+            ("Macintosh; Intel Mac OS X 10_15_7", '"macOS"'),
+            ("Windows NT 10.0; Win64; x64", '"Windows"'),
+            ("X11; CrOS x86_64 14541.0.0", '"Chrome OS"'),
+            ("Linux; Android 10; K", '"Android"'),
+            ("Fuchsia", '"Unknown"'),
+        ],
+    )
+    def test_names_the_platform_the_user_agent_does(self, token: str, hint_platform: str) -> None:
+        user_agent = f"Mozilla/5.0 ({token}) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36"
+
+        assert dict(client_hints(user_agent))["sec-ch-ua-platform"] == hint_platform
+
+    def test_says_whether_the_browser_is_a_phone(self) -> None:
+        phone = LINUX_CHROMIUM.replace("Safari", "Mobile Safari")
+
+        assert dict(client_hints(LINUX_CHROMIUM))["sec-ch-ua-mobile"] == "?0"
+        assert dict(client_hints(phone))["sec-ch-ua-mobile"] == "?1"
+
+    def test_sends_none_for_another_browser(self) -> None:
+        firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0"
+
+        assert client_hints(firefox) == []
+
+
+class TestNavigationHeaders:
+    def test_are_chromiums_in_chromiums_order(self) -> None:
+        headers = navigation_headers(LINUX_CHROMIUM, "en-GB,en;q=0.9")
+
+        assert [name for name, _ in headers] == [
+            "Connection",
+            "sec-ch-ua",
+            "sec-ch-ua-mobile",
+            "sec-ch-ua-platform",
+            "Upgrade-Insecure-Requests",
+            "User-Agent",
+            "Accept",
+            "Sec-Fetch-Site",
+            "Sec-Fetch-Mode",
+            "Sec-Fetch-User",
+            "Sec-Fetch-Dest",
+            "Accept-Encoding",
+            "Accept-Language",
+        ]
+
+    def test_leave_out_an_empty_language(self) -> None:
+        names = [name for name, _ in navigation_headers(LINUX_CHROMIUM, "")]
+
+        assert "Accept-Language" not in names
+
+
+class TestUseHeaders:
+    async def test_sends_exactly_these_in_this_order(self) -> None:
+        sent: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            sent.extend(request.headers.keys())
+            return httpx.Response(200)
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler), cookies={"session": "x"}
+        ) as client:
+            use_headers(client, [("B-Second", "2"), ("A-First", "1")])
+            await client.get("https://example.org/")
+
+        assert sent == ["host", "b-second", "a-first", "cookie"]
