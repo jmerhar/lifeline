@@ -43,12 +43,9 @@ class Settings(AppSettings):
     # X display numbers are allocated from here upwards, one per live login session.
     display_base: int = 99
 
-    # Sent when fetching a site's icon, and used as the fallback for a site with no
-    # captured User-Agent of its own.
-    default_user_agent: str = (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/131.0.0.0 Safari/537.36"
-    )
+    # The User-Agent for a site with none captured, and for fetching icons. Unset, it is the
+    # User-Agent of the Chromium build the browser ping drives (see services.fingerprint).
+    default_user_agent: str | None = None
     request_timeout_seconds: float = 30.0
 
     @property

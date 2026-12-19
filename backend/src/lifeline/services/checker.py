@@ -19,6 +19,7 @@ import httpx
 from ..config import Settings
 from ..models import CheckOutcome, Setting, Site
 from .cookies import StorageState, merge_jar_into_state, state_to_jar
+from .fingerprint import fallback_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -184,7 +185,7 @@ class HttpFetcher:
         self, site: Site, state: StorageState, *, accept_language: str
     ) -> FetchResult:
         headers = {
-            "User-Agent": site.user_agent or self._settings.default_user_agent,
+            "User-Agent": site.user_agent or fallback_user_agent(self._settings),
             "Accept-Language": accept_language,
         }
         async with httpx.AsyncClient(

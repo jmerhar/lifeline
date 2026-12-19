@@ -319,6 +319,8 @@ class FakeDriver:
         self.signed_out: list[bool] = []
         # The Accept-Language each headless fetch was asked for.
         self.languages: list[str | None] = []
+        # The User-Agent each headless fetch was asked for.
+        self.user_agents: list[str | None] = []
 
     async def open_interactive(
         self,
@@ -346,6 +348,7 @@ class FakeDriver:
     ) -> object:
         self.fetched.append(url)
         self.languages.append(accept_language)
+        self.user_agents.append(user_agent)
 
         class Result:
             status_code = 200

@@ -18,6 +18,7 @@ from lifeline.services.checker import (
     next_check_time,
     perform_check,
 )
+from lifeline.services.fingerprint import bundled_chromium_major, chrome_user_agent
 from tests.conftest import (
     SAMPLE_STATE,
     StubFetcher,
@@ -187,14 +188,27 @@ class TestHttpFetcher:
         assert result.body == "hello"
 
     @respx.mock
-    async def test_falls_back_to_the_default_user_agent(self, settings: Settings) -> None:
+    async def test_falls_back_to_the_bundled_chromiums_user_agent(self, settings: Settings) -> None:
         route = respx.get("https://example.org/home").respond(200)
 
         await HttpFetcher(settings).fetch(make_site(
             user_agent=None), SAMPLE_STATE, accept_language="en"
         )
 
-        assert route.calls.last.request.headers["user-agent"] == settings.default_user_agent
+        assert route.calls.last.request.headers["user-agent"] == chrome_user_agent(
+            bundled_chromium_major()
+        )
+
+    @respx.mock
+    async def test_falls_back_to_a_configured_user_agent(self, settings: Settings) -> None:
+        route = respx.get("https://example.org/home").respond(200)
+        settings.default_user_agent = "Configured/1.0"
+
+        await HttpFetcher(settings).fetch(make_site(
+            user_agent=None), SAMPLE_STATE, accept_language="en"
+        )
+
+        assert route.calls.last.request.headers["user-agent"] == "Configured/1.0"
 
     @respx.mock
     async def test_reports_the_final_url_after_redirects(self, settings: Settings) -> None:

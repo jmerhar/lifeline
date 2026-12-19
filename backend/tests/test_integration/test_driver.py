@@ -1,11 +1,16 @@
 """The Playwright driver, against a real browser and a real site."""
 
+import html
+import json
+import re
 from pathlib import Path
 
 import pytest
 
+from lifeline.config import Settings
 from lifeline.services.browser.driver import PlaywrightDriver
 from lifeline.services.cookies import StorageState
+from lifeline.services.fingerprint import bundled_chromium_major, fallback_user_agent
 
 
 def state_for(origin: str, value: str = "original") -> StorageState:
@@ -307,3 +312,30 @@ class TestStartingSignedOut:
         token, cookies = await self.open_profile(profile, f"{site_server}/quiet", signed_out=False)
         assert token == "secret"
         assert "crumb=yes" in cookies
+
+
+def element_json(body: str, element_id: str) -> object:
+    """The JSON a /whoami page wrote into one of its elements."""
+    match = re.search(rf'<pre id="{element_id}">(.*?)</pre>', body, re.S)
+    assert match, f"no #{element_id} in the page"
+    return json.loads(html.unescape(match.group(1)))
+
+
+class TestLookingLikeABrowser:
+    async def test_identifies_as_chromium_rather_than_headless_chrome(
+        self, headless_browser: None, site_server: str, settings: Settings
+    ) -> None:
+        # The fallback the manager supplies for a site with no captured User-Agent.
+        user_agent = fallback_user_agent(settings)
+
+        result = await PlaywrightDriver().fetch(
+            f"{site_server}/whoami", state_for(site_server), user_agent, timeout_seconds=30
+        )
+
+        headers = dict(element_json(result.body, "headers"))
+        assert headers["User-Agent"] == user_agent
+        assert "Headless" not in headers["User-Agent"]
+        # The version the client hints announce is the one the User-Agent names.
+        major = bundled_chromium_major()
+        assert f'"Chromium";v="{major}"' in headers["sec-ch-ua"]
+        assert f"Chrome/{major}." in user_agent

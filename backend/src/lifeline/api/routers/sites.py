@@ -25,6 +25,7 @@ from ...services.browser.manager import BrowserUnavailable
 from ...services.checker import is_at_risk, next_check_for_interval
 from ...services.cookies import CookieParseError, parse_import
 from ...services.detect import verify
+from ...services.fingerprint import fallback_user_agent
 from ...services.store import (
     get_site,
     list_sites,
@@ -368,7 +369,7 @@ async def _fetch_icon(services: ServicesDep, url: str) -> str | None:
     async with httpx.AsyncClient(
         timeout=10.0,
         follow_redirects=True,
-        headers={"User-Agent": services.settings.default_user_agent},
+        headers={"User-Agent": fallback_user_agent(services.settings)},
     ) as client:
         return await favicon.fetch(url, client=client)
 

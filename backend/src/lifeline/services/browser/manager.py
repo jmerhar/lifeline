@@ -11,6 +11,7 @@ from typing import Protocol
 
 from ...config import Settings
 from ..cookies import StorageState
+from ..fingerprint import fallback_user_agent
 from . import supervisor
 from .driver import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, Driver, InteractiveBrowser, PlaywrightDriver
 
@@ -311,7 +312,8 @@ class BrowserManager:
         return await self._driver.fetch(
             url,
             state,
-            user_agent,
+            # Never left to the browser: a headless Chromium names itself HeadlessChrome.
+            user_agent or fallback_user_agent(self._settings),
             timeout_seconds=self._settings.request_timeout_seconds,
             accept_language=accept_language,
         )

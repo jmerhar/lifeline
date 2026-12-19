@@ -6,6 +6,8 @@ suite — and so that what they prove (that the real driver works) is never quie
 by a stand-in.
 """
 
+import html
+import json
 import os
 import threading
 from collections.abc import Iterator
@@ -44,6 +46,19 @@ setTimeout(function () {
 </script></body></html>"""
 
 
+# Reports what a visitor looks like: the request's headers, as the server received them, and what
+# the page's own JavaScript can read about the browser, the way bot detection reads it. Both are
+# written as JSON into elements a test reads back from the rendered document.
+WHOAMI_SCRIPT = b"""<script>
+document.getElementById('browser').textContent = JSON.stringify({
+  webdriver: navigator.webdriver,
+  userAgent: navigator.userAgent,
+  language: navigator.language,
+  languages: navigator.languages,
+});
+</script>"""
+
+
 class SiteHandler(BaseHTTPRequestHandler):
     """A site that tells logged-in from logged-out by cookie, and rotates its session.
 
@@ -57,6 +72,20 @@ class SiteHandler(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/home")
             self.end_headers()
+            return
+        if self.path == "/whoami":
+            # Header names in the order they arrived, which is itself something a site can read.
+            headers = json.dumps([[name, value] for name, value in self.headers.items()])
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(
+                b"<html><body><pre id='headers'>"
+                + html.escape(headers).encode()
+                + b"</pre><pre id='browser'></pre>"
+                + WHOAMI_SCRIPT
+                + b"</body></html>"
+            )
             return
         if self.path == "/missing":
             self.send_response(404)

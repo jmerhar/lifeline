@@ -11,6 +11,7 @@ from lifeline.services.browser.manager import (
     BrowserUnavailable,
     NoSuchLoginSession,
 )
+from lifeline.services.fingerprint import fallback_user_agent
 from tests.conftest import SAMPLE_STATE, FakeDriver, FakeProcesses
 
 LOGIN_URL = "https://example.org/login.php"
@@ -337,6 +338,17 @@ class TestBrowserFetch:
 
         assert result.status_code == 200
         assert fake_driver.fetched == ["https://example.org/home"]
+        assert fake_driver.user_agents == ["Agent/1"]
+
+    async def test_never_leaves_the_user_agent_to_the_browser(
+        self, settings: Settings, fake_driver: FakeDriver, fake_processes: FakeProcesses
+    ) -> None:
+        # Left to itself, a headless Chromium names itself HeadlessChrome.
+        await build(settings, fake_driver, fake_processes).fetch(
+            "https://example.org/home", SAMPLE_STATE, None
+        )
+
+        assert fake_driver.user_agents == [fallback_user_agent(settings)]
 
 
 class TestExtension:

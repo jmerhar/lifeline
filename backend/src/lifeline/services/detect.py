@@ -25,6 +25,7 @@ from ..models.enums import CheckOutcome
 from .browser.manager import BrowserManager, BrowserUnavailable
 from .checker import MAX_BODY_CHARS, FetchResult, decide, matches
 from .cookies import StorageState, empty_state, state_to_jar
+from .fingerprint import fallback_user_agent
 
 # A session with nothing in it, for the signed-out half of the comparison.
 EMPTY_STATE: StorageState = empty_state()
@@ -113,7 +114,7 @@ class Detector:
         if site.ping_method is PingMethod.BROWSER:
             return await self._probe_rendered(site, state, accept_language)
         headers = {
-            "User-Agent": site.user_agent or self._settings.default_user_agent,
+            "User-Agent": site.user_agent or fallback_user_agent(self._settings),
             "Accept-Language": accept_language,
         }
         async with httpx.AsyncClient(
