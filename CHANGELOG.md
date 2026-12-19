@@ -11,12 +11,39 @@ may.
 
 - A footer names the version running and, for an image built by CI, links the commit it was
   built from.
+- A newly stored session, imported or saved from the login browser, is checked straight away.
+- A check that fails to run at all is recorded as "check could not run", with the reason, and
+  retried with the same back-off as a failed request, instead of being retried on every tick.
 
 ### Changed
 
 - The image built from every change to the main branch is tagged `edge`, as other images built
   on jigkit are, rather than `latest`. A deployment that followed `latest` should follow `edge`
   or a release line such as `0.1`.
+- The scheduler sleeps until the next site falls due, looking at least every
+  `SCHEDULER_TICK_SECONDS` (five minutes by default), and refreshes the risk warnings hourly and
+  prunes history daily rather than on every tick.
+- Both kinds of ping identify as the Chromium build lifeline drives. The plain HTTP ping sends
+  the headers Chromium sends when it opens a page, in its order and with matching client hints.
+  The browser ping keeps `navigator.webdriver` false, never calls itself `HeadlessChrome`, and
+  gives the page the same languages the Accept-Language header asks for.
+- The API answers a request without a login with the detail `not_authenticated`.
+
+### Fixed
+
+- The image builds with Playwright 1.65, whose browser driver needs `libatomic1`.
+
+### Upgrading
+
+- `SCHEDULER_TICK_SECONDS` is lifeline's own setting, defaulting to 300 rather than 60. It is now
+  the longest wait between looks for due checks rather than a fixed tick.
+- `DEFAULT_USER_AGENT`, when unset, is the bundled Chromium's User-Agent rather than a fixed
+  Chrome 131 one. A value set explicitly still applies.
+- A browser ping's Accept-Language is written by Chromium from the configured languages, which
+  can add some of its own after them, such as `en-US`. The first language, which decides what a
+  site serves, is unchanged.
+- A script that calls the API and reads the 401 detail should expect `not_authenticated` rather
+  than `not authenticated`.
 
 ## 0.1.0 — 2026-11-03
 
