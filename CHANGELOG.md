@@ -5,6 +5,13 @@ Every release of lifeline, newest first. The image is `ghcr.io/jmerhar/lifeline`
 needs something done by whoever runs it says what under **Upgrading**. Before 1.0, a minor release
 may.
 
+## Unreleased
+
+### Fixed
+
+- A browser ping replaying a User-Agent captured by an older Chromium announces that version in
+  its client hints too, rather than the version actually running.
+
 ## 0.2.0 — 2026-12-19
 
 ### Added

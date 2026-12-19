@@ -13,8 +13,11 @@ from lifeline.services.checker import HttpFetcher
 from lifeline.services.cookies import StorageState
 from lifeline.services.fingerprint import (
     bundled_chromium_major,
+    chrome_user_agent,
+    chromium_brands,
     fallback_user_agent,
     languages,
+    sec_ch_ua,
 )
 from tests.conftest import make_site
 
@@ -347,6 +350,32 @@ class TestLookingLikeABrowser:
         major = bundled_chromium_major()
         assert f'"Chromium";v="{major}"' in headers["sec-ch-ua"]
         assert f"Chrome/{major}." in user_agent
+
+    async def test_announces_the_version_an_older_captured_user_agent_names(
+        self, headless_browser: None, site_server: str
+    ) -> None:
+        # A User-Agent captured by an older Chromium, replayed by a newer one: the client hints
+        # have to name the captured version, not the version actually running.
+        captured = chrome_user_agent(131, "Linux")
+
+        result = await PlaywrightDriver().fetch(
+            f"{site_server}/whoami",
+            state_for(site_server),
+            captured,
+            timeout_seconds=30,
+            accept_language="en-GB,en;q=0.9",
+        )
+
+        headers = dict(element_json(result.body, "headers"))
+        browser = element_json(result.body, "browser")
+        assert headers["User-Agent"] == captured
+        assert headers["sec-ch-ua"] == sec_ch_ua(131)
+        assert headers["sec-ch-ua-platform"] == '"Linux"'
+        assert browser["brands"] == [f"{b} {v}" for b, v in chromium_brands(131)]
+        assert browser["platform"] == "Linux"
+        # Replacing the agent must not reset the languages the browser was started with.
+        assert browser["languages"][0] == "en-GB"
+        assert languages(headers["Accept-Language"]) == browser["languages"]
 
     async def test_the_http_ping_sends_what_the_browser_sends(
         self, headless_browser: None, site_server: str, settings: Settings

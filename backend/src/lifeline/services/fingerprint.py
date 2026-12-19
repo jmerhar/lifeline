@@ -92,15 +92,24 @@ def chromium_major(user_agent: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def sec_ch_ua(major: int) -> str:
-    """The sec-ch-ua header Chromium (not Google Chrome) sends at version ``major``."""
+def chromium_brands(major: int) -> list[tuple[str, str]]:
+    """The brands, with their versions, that Chromium (not Google Chrome) lists at ``major``."""
     grease = (
         f"Not{_GREASE_CHARS[major % 11]}A{_GREASE_CHARS[(major + 1) % 11]}Brand",
         _GREASE_VERSIONS[major % 3],
     )
     chromium = ("Chromium", str(major))
-    brands = [grease, chromium] if major % 2 == 0 else [chromium, grease]
-    return ", ".join(f'"{brand}";v="{version}"' for brand, version in brands)
+    return [grease, chromium] if major % 2 == 0 else [chromium, grease]
+
+
+def sec_ch_ua(major: int) -> str:
+    """The sec-ch-ua header Chromium (not Google Chrome) sends at version ``major``."""
+    return ", ".join(f'"{brand}";v="{version}"' for brand, version in chromium_brands(major))
+
+
+def _hint_platform(user_agent: str) -> str:
+    """The platform a User-Agent names, as client hints spell it."""
+    return next((name for token, name in _HINT_PLATFORMS if token in user_agent), "Unknown")
 
 
 def client_hints(user_agent: str) -> list[tuple[str, str]]:
@@ -111,14 +120,38 @@ def client_hints(user_agent: str) -> list[tuple[str, str]]:
     major = chromium_major(user_agent)
     if major is None:
         return []
-    hint_platform = next(
-        (name for token, name in _HINT_PLATFORMS if token in user_agent), "Unknown"
-    )
     return [
         ("sec-ch-ua", sec_ch_ua(major)),
         ("sec-ch-ua-mobile", "?1" if "Mobile" in user_agent else "?0"),
-        ("sec-ch-ua-platform", f'"{hint_platform}"'),
+        ("sec-ch-ua-platform", f'"{_hint_platform(user_agent)}"'),
     ]
+
+
+def user_agent_metadata(user_agent: str) -> dict[str, object] | None:
+    """What a browser reporting this User-Agent says about itself in client hints, or None.
+
+    In the shape Chromium's Emulation.setUserAgentOverride takes. The versions past the major one,
+    and the platform's own version, are unknown and left at zero or empty, which is what a site
+    sees for any value a browser declines to give.
+    """
+    major = chromium_major(user_agent)
+    if major is None:
+        return None
+    brands = chromium_brands(major)
+    return {
+        "brands": [{"brand": brand, "version": version} for brand, version in brands],
+        "fullVersionList": [
+            {"brand": brand, "version": f"{version}.0.0.0"} for brand, version in brands
+        ],
+        "fullVersion": f"{major}.0.0.0",
+        "platform": _hint_platform(user_agent),
+        "platformVersion": "",
+        "architecture": "x86" if "x86_64" in user_agent or "Win64" in user_agent else "",
+        "model": "",
+        "mobile": "Mobile" in user_agent,
+        "bitness": "64" if "x86_64" in user_agent or "Win64" in user_agent else "",
+        "wow64": False,
+    }
 
 
 def navigation_headers(user_agent: str, accept_language: str) -> list[tuple[str, str]]:

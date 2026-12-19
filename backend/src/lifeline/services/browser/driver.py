@@ -13,7 +13,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from ..cookies import StorageState
-from ..fingerprint import languages
+from ..fingerprint import languages, user_agent_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,24 @@ def language_args(accept_language: str | None) -> list[str]:
     """
     tags = languages(accept_language or "")
     return [f"--accept-lang={','.join(tags)}"] if tags else []
+
+
+async def _announce(context: Any, page: Any, user_agent: str | None) -> None:
+    """Make the client hints a page's requests carry describe ``user_agent``.
+
+    Playwright replaces the User-Agent alone, so the hints would still name the browser actually
+    running. A captured User-Agent is replayed as it is, since a site can tie the session to it,
+    and it names whichever Chromium did the login, which is older than the one running once the
+    image has been updated.
+    """
+    metadata = user_agent_metadata(user_agent) if user_agent else None
+    if metadata is None:
+        return
+    session = await context.new_cdp_session(page)
+    await session.send(
+        "Emulation.setUserAgentOverride",
+        {"userAgent": user_agent, "userAgentMetadata": metadata},
+    )
 
 
 class InteractiveBrowser(Protocol):
@@ -318,6 +336,7 @@ class PlaywrightDriver:
                     user_agent=user_agent or None,
                 )
                 page = await context.new_page()
+                await _announce(context, page, user_agent)
                 response = await page.goto(
                     url, wait_until="domcontentloaded", timeout=timeout_seconds * 1000
                 )

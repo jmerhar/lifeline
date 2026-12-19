@@ -55,6 +55,10 @@ document.getElementById('browser').textContent = JSON.stringify({
   userAgent: navigator.userAgent,
   language: navigator.language,
   languages: navigator.languages,
+  brands: navigator.userAgentData
+    ? navigator.userAgentData.brands.map(function (b) { return b.brand + ' ' + b.version; })
+    : null,
+  platform: navigator.userAgentData ? navigator.userAgentData.platform : null,
 });
 </script>"""
 

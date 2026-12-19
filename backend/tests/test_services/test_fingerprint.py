@@ -12,12 +12,14 @@ from lifeline.services.fingerprint import (
     FALLBACK_CHROMIUM_MAJOR,
     bundled_chromium_major,
     chrome_user_agent,
+    chromium_brands,
     client_hints,
     fallback_user_agent,
     languages,
     navigation_headers,
     sec_ch_ua,
     use_headers,
+    user_agent_metadata,
 )
 
 
@@ -197,3 +199,37 @@ class TestUseHeaders:
             await client.get("https://example.org/")
 
         assert sent == ["host", "b-second", "a-first", "cookie"]
+
+
+class TestUserAgentMetadata:
+    def test_describes_the_browser_the_user_agent_names(self) -> None:
+        metadata = user_agent_metadata(chrome_user_agent(131, "Linux"))
+
+        assert metadata is not None
+        assert metadata["brands"] == [
+            {"brand": brand, "version": version} for brand, version in chromium_brands(131)
+        ]
+        assert metadata["fullVersion"] == "131.0.0.0"
+        assert metadata["platform"] == "Linux"
+        assert metadata["mobile"] is False
+        assert (metadata["architecture"], metadata["bitness"]) == ("x86", "64")
+
+    def test_matches_the_header_hints(self) -> None:
+        user_agent = chrome_user_agent(160, "Darwin")
+        metadata = user_agent_metadata(user_agent)
+
+        assert metadata is not None
+        brands = ", ".join(f'"{b["brand"]}";v="{b["version"]}"' for b in metadata["brands"])
+        assert dict(client_hints(user_agent))["sec-ch-ua"] == brands
+        assert f'"{metadata["platform"]}"' == dict(client_hints(user_agent))["sec-ch-ua-platform"]
+
+    def test_leaves_the_architecture_empty_when_the_user_agent_does_not_say(self) -> None:
+        metadata = user_agent_metadata(chrome_user_agent(159, "Darwin"))
+
+        assert metadata is not None
+        assert (metadata["architecture"], metadata["bitness"]) == ("", "")
+
+    def test_says_nothing_for_another_browser(self) -> None:
+        firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0"
+
+        assert user_agent_metadata(firefox) is None
