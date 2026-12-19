@@ -13,6 +13,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from ..cookies import StorageState
+from ..fingerprint import languages
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,17 @@ def extension_args(extension_dir: Path | None) -> list[str]:
         return []
     path = str(extension_dir)
     return [f"--disable-extensions-except={path}", f"--load-extension={path}"]
+
+
+def language_args(accept_language: str | None) -> list[str]:
+    """The flag that sets the browser's preferred languages, or none at all.
+
+    Chromium's own preference rather than Playwright's locale option: a real browser derives both
+    the Accept-Language header and the languages a page's JavaScript reads from it, so the two
+    agree, where the locale option replaces the header with a single language.
+    """
+    tags = languages(accept_language or "")
+    return [f"--accept-lang={','.join(tags)}"] if tags else []
 
 
 class InteractiveBrowser(Protocol):
@@ -293,7 +305,9 @@ class PlaywrightDriver:
             # too means the image ships one Chromium instead of two — a third of a gigabyte
             # for a second copy that only differs in how it draws.
             browser = await playwright.chromium.launch(
-                headless=True, channel="chromium", args=LAUNCH_ARGS
+                headless=True,
+                channel="chromium",
+                args=[*LAUNCH_ARGS, *language_args(accept_language)],
             )
             try:
                 context = await browser.new_context(

@@ -12,6 +12,7 @@ from lifeline.services.fingerprint import (
     bundled_chromium_major,
     chrome_user_agent,
     fallback_user_agent,
+    languages,
 )
 
 
@@ -80,6 +81,21 @@ class TestBundledChromium:
         manifest = fingerprint._browsers_manifest()
 
         assert manifest is not None and manifest.is_file()
+
+
+class TestLanguages:
+    @pytest.mark.parametrize(
+        ("accept_language", "expected"),
+        [
+            ("en-GB,en;q=0.9", ["en-GB", "en"]),
+            ("pt-PT", ["pt-PT"]),
+            ("de;q=0.8, en", ["de", "en"]),
+            ("fr, *;q=0.5", ["fr"]),
+            ("", []),
+        ],
+    )
+    def test_lists_the_languages_asked_for(self, accept_language: str, expected: list[str]) -> None:
+        assert languages(accept_language) == expected
 
 
 class TestFallbackUserAgent:

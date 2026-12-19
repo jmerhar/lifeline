@@ -339,3 +339,20 @@ class TestLookingLikeABrowser:
         major = bundled_chromium_major()
         assert f'"Chromium";v="{major}"' in headers["sec-ch-ua"]
         assert f"Chrome/{major}." in user_agent
+
+    async def test_the_page_reads_the_language_the_header_asks_for(
+        self, headless_browser: None, site_server: str
+    ) -> None:
+        result = await PlaywrightDriver().fetch(
+            f"{site_server}/whoami",
+            state_for(site_server),
+            "Agent/1",
+            timeout_seconds=30,
+            accept_language="pt-PT,pt;q=0.9",
+        )
+
+        headers = dict(element_json(result.body, "headers"))
+        browser = element_json(result.body, "browser")
+        assert headers["Accept-Language"] == "pt-PT,pt;q=0.9"
+        assert browser["language"] == "pt-PT"
+        assert browser["languages"][:2] == ["pt-PT", "pt"]

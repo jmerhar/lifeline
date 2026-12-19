@@ -59,6 +59,12 @@ def bundled_chromium_major() -> int:
         return FALLBACK_CHROMIUM_MAJOR
 
 
+def languages(accept_language: str) -> list[str]:
+    """The languages an Accept-Language value asks for, in order and without their weights."""
+    tags = (part.split(";", 1)[0].strip() for part in accept_language.split(","))
+    return [tag for tag in tags if tag and tag != "*"]
+
+
 def fallback_user_agent(settings: Settings) -> str:
     """The User-Agent for a site with none captured: the configured one, or Chromium's own."""
     return settings.default_user_agent or chrome_user_agent(bundled_chromium_major())

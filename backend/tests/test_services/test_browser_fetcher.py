@@ -1,5 +1,7 @@
 """Pinging a site through a real browser."""
 
+import pytest
+
 from lifeline.config import Settings
 from lifeline.services.browser.fetcher import BrowserFetcher
 from lifeline.services.browser.manager import BrowserManager
@@ -135,3 +137,16 @@ class TestExtensionArgs:
         from lifeline.services.browser.driver import extension_args
 
         assert extension_args(data_dir / "absent") == []
+
+
+class TestLanguageArgs:
+    def test_sets_the_browsers_preferred_languages(self) -> None:
+        from lifeline.services.browser.driver import language_args
+
+        assert language_args("en-GB,en;q=0.9") == ["--accept-lang=en-GB,en"]
+
+    @pytest.mark.parametrize("accept_language", [None, "", "*"])
+    def test_asks_for_nothing_without_a_language(self, accept_language: str | None) -> None:
+        from lifeline.services.browser.driver import language_args
+
+        assert language_args(accept_language) == []
