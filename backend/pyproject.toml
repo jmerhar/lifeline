@@ -20,7 +20,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     # The decoders for the brotli and zstd responses the ping asks for, as Chromium does.
     "httpx[brotli,zstd]>=0.29.0",
-    "cryptography>=51.0.0",
+    "cryptography>=51.0.1",
     "apprise>=2.3.0",
     # The websocket client side of the noVNC bridge. uvicorn[standard] brings the
     # server half; this is what the bridge dials websockify with.
