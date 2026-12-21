@@ -10,7 +10,7 @@ requires-python = ">=3.14"
 dependencies = [
     # Settings, database, migrations, logging and the health probe shared with the other apps
     # built on it. Pinned exactly; Dependabot proposes each new release.
-    "jigkit[auth,db,notify,web]==0.22.0",
+    "jigkit[auth,db,notify,web]==0.25.1",
     "fastapi>=0.168.1,<0.169",
     "uvicorn[standard]>=0.58.0",
     "sqlalchemy[asyncio]>=2.1.10",
@@ -32,7 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = [
-    "jigkit[testing]==0.22.0",
+    "jigkit[testing]==0.25.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
